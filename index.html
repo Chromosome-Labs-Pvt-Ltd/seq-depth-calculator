@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sequencing Depth Calculator</title>
+<style>
+  :root{
+    --bg:#0f172a; --panel:#1e293b; --panel2:#273449; --accent:#38bdf8;
+    --accent2:#818cf8; --text:#e2e8f0; --muted:#94a3b8; --line:#334155;
+    --good:#34d399; --warn:#fbbf24;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; font-family:'Segoe UI',system-ui,-apple-system,sans-serif;
+    background:linear-gradient(160deg,#0f172a,#111d38); color:var(--text);
+    min-height:100vh; padding:24px;
+  }
+  .wrap{max-width:980px; margin:0 auto;}
+  header{text-align:center; margin-bottom:24px;}
+  header h1{
+    margin:0 0 6px; font-size:1.9rem;
+    background:linear-gradient(90deg,var(--accent),var(--accent2));
+    -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;
+  }
+  header p{margin:0; color:var(--muted); font-size:.92rem;}
+  .grid{display:grid; grid-template-columns:1fr 1fr; gap:18px;}
+  @media(max-width:760px){.grid{grid-template-columns:1fr;}}
+  .card{
+    background:var(--panel); border:1px solid var(--line); border-radius:14px;
+    padding:20px; box-shadow:0 6px 24px rgba(0,0,0,.25);
+  }
+  .card h2{margin:0 0 14px; font-size:1rem; color:var(--accent); letter-spacing:.3px;}
+  label{display:block; font-size:.82rem; color:var(--muted); margin:12px 0 5px;}
+  label:first-of-type{margin-top:0;}
+  select,input{
+    width:100%; padding:10px 12px; border-radius:9px; border:1px solid var(--line);
+    background:var(--panel2); color:var(--text); font-size:.9rem; outline:none;
+  }
+  select:focus,input:focus{border-color:var(--accent);}
+  .row{display:flex; gap:12px;}
+  .row>div{flex:1;}
+  .hint{font-size:.72rem; color:var(--muted); margin-top:4px; line-height:1.35;}
+  .result{
+    grid-column:1/-1; background:linear-gradient(135deg,#15233f,#1b2b4d);
+    border:1px solid var(--accent); border-radius:14px; padding:24px;
+  }
+  .result h2{color:var(--accent);}
+  .big{
+    font-size:2.6rem; font-weight:700; margin:6px 0 2px;
+    background:linear-gradient(90deg,var(--accent),var(--good));
+    -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;
+  }
+  .metrics{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:14px; margin-top:16px;}
+  .metric{background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:14px;}
+  .metric .v{font-size:1.35rem; font-weight:700; color:var(--text);}
+  .metric .k{font-size:.72rem; color:var(--muted); margin-top:3px; text-transform:uppercase; letter-spacing:.5px;}
+  .notes{margin-top:18px; font-size:.82rem; color:var(--muted); line-height:1.55; border-top:1px solid var(--line); padding-top:14px;}
+  .notes b{color:var(--text);}
+  .badge{display:inline-block; font-size:.7rem; padding:2px 8px; border-radius:20px; background:var(--panel2); border:1px solid var(--line); color:var(--muted); margin-left:8px;}
+  footer{text-align:center; margin-top:26px; color:var(--muted); font-size:.75rem; line-height:1.6;}
+  a{color:var(--accent);}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Sequencing Depth Calculator</h1>
+    <p>Estimate how many reads (and how much data) you need for a standard analysis</p>
+  </header>
+
+  <div class="grid">
+    <div class="card">
+      <h2>1 · Experiment</h2>
+
+      <label>Analysis type</label>
+      <select id="analysis"></select>
+      <div class="hint" id="analysisHint"></div>
+
+      <label>Sequencing technology</label>
+      <select id="platform"></select>
+
+      <label>Read chemistry</label>
+      <select id="chemistry"></select>
+      <div class="hint" id="chemHint"></div>
+    </div>
+
+    <div class="card">
+      <h2>2 · Sample &amp; target</h2>
+
+      <div id="organismBlock">
+        <label>Organism (genome size preset)</label>
+        <select id="organism"></select>
+        <div class="row" style="margin-top:8px;">
+          <div>
+            <label>Genome size (Mb)</label>
+            <input id="genomeSize" type="number" min="0" step="0.1">
+          </div>
+          <div id="targetBlock" style="display:none;">
+            <label>Capture target (Mb)</label>
+            <input id="targetSize" type="number" min="0" step="0.1">
+          </div>
+        </div>
+      </div>
+
+      <div id="libBlock" style="display:none;">
+        <label>Library prep</label>
+        <select id="lib"></select>
+        <div class="hint" id="libHint"></div>
+      </div>
+
+      <div id="orgClassBlock" style="display:none;">
+        <label>Organism / transcriptome complexity</label>
+        <select id="orgClass"></select>
+        <div class="hint" id="orgClassHint"></div>
+      </div>
+
+      <div id="nicheBlock" style="display:none;">
+        <label>Sample niche / environment</label>
+        <select id="niche"></select>
+        <div class="hint" id="nicheHint"></div>
+      </div>
+
+      <div id="depthBlock">
+        <label id="depthLabel">Target coverage (x)</label>
+        <input id="depthValue" type="number" min="0" step="0.5">
+        <div class="hint" id="depthHint"></div>
+      </div>
+
+      <div id="cellsBlock" style="display:none;">
+        <label>Number of cells</label>
+        <input id="cells" type="number" min="0" step="100" value="5000">
+      </div>
+
+      <label>Number of samples</label>
+      <input id="samples" type="number" min="1" step="1" value="1">
+    </div>
+
+    <div class="result">
+      <h2>Estimated requirement <span class="badge" id="modeBadge"></span></h2>
+      <div class="big" id="mainNum">—</div>
+      <div class="hint" id="mainSub"></div>
+      <div class="metrics">
+        <div class="metric"><div class="v" id="mReadsSample">—</div><div class="k">M reads / sample</div></div>
+        <div class="metric"><div class="v" id="mReadsTotal">—</div><div class="k">M reads / project</div></div>
+        <div class="metric"><div class="v" id="gbSample">—</div><div class="k">Gb / sample</div></div>
+        <div class="metric"><div class="v" id="gbTotal">—</div><div class="k">Gb / project</div></div>
+      </div>
+      <div class="notes" id="notes"></div>
+    </div>
+  </div>
+
+  <footer>
+    Estimates use community-standard recommendations (Illumina coverage guidelines, ENCODE, 10x Genomics, GATK best practices).
+    Always confirm against your core facility's advice and your specific study design.<br>
+    Recommended values are editable — adjust coverage / reads for your own requirements.
+  </footer>
+</div>
+
+<script>
+// ---------- Genome presets (haploid size in Mb) ----------
+const ORGANISMS = [
+  {name:"Human (Homo sapiens)", size:3200, exome:50},
+  {name:"Mouse (Mus musculus)", size:2700, exome:49},
+  {name:"Rat (Rattus norvegicus)", size:2750, exome:50},
+  {name:"Zebrafish (Danio rerio)", size:1500, exome:40},
+  {name:"Fruit fly (D. melanogaster)", size:140, exome:24},
+  {name:"C. elegans", size:100, exome:20},
+  {name:"Arabidopsis thaliana", size:135, exome:30},
+  {name:"Yeast (S. cerevisiae)", size:12, exome:12},
+  {name:"E. coli", size:4.6, exome:4.6},
+  {name:"Custom / other", size:1000, exome:30},
+];
+
+// ---------- Platforms & read chemistries ----------
+// perRead = bp sequenced per read end; paired = counts 2 ends per "read pair"
+const PLATFORMS = {
+  illumina:{
+    label:"Illumina (short-read)",
+    longRead:false,
+    chem:[
+      {name:"SE 1×50",  perRead:50,  paired:false},
+      {name:"SE 1×75",  perRead:75,  paired:false},
+      {name:"PE 2×75",  perRead:75,  paired:true},
+      {name:"PE 2×100", perRead:100, paired:true},
+      {name:"PE 2×150 (standard)", perRead:150, paired:true},
+      {name:"PE 2×250 (MiSeq)", perRead:250, paired:true},
+    ],
+    hint:"For read-counting, one paired-end read pair = 1 read (Illumina reports read pairs)."
+  },
+  nanopore:{
+    label:"Oxford Nanopore (long-read)",
+    longRead:true,
+    chem:[
+      {name:"Mean read ~5 kb", perRead:5000, paired:false},
+      {name:"Mean read ~10 kb", perRead:10000, paired:false},
+      {name:"Mean read ~20 kb (long)", perRead:20000, paired:false},
+      {name:"Ultra-long ~50 kb", perRead:50000, paired:false},
+    ],
+    hint:"Nanopore yield is best judged in Gb of bases. Read counts depend on your mean read length."
+  },
+  pacbio:{
+    label:"PacBio HiFi (long-read)",
+    longRead:true,
+    chem:[
+      {name:"HiFi ~10 kb", perRead:10000, paired:false},
+      {name:"HiFi ~15 kb (typical)", perRead:15000, paired:false},
+      {name:"HiFi ~18 kb", perRead:18000, paired:false},
+    ],
+    hint:"HiFi yield is best judged in Gb. Revio/Sequel throughput is measured in bases, not read pairs."
+  }
+};
+
+// ---------- Analysis presets ----------
+// mode: 'coverage' | 'reads' | 'cells'
+// depth: coverage x (coverage mode) OR million reads per sample (reads mode) OR reads per cell (cells mode)
+const ANALYSES = [
+  {id:"wgs_germline", name:"WGS — germline variants", mode:"coverage", depth:30,
+   hint:"Germline SNV/indel calling. GATK best practice ≈ 30× for human.", range:"20–40×"},
+  {id:"wgs_somatic", name:"WGS — somatic / cancer (tumor)", mode:"coverage", depth:60,
+   hint:"Tumor sample for somatic mutations; pair with ~30× matched normal.", range:"60–100× tumor"},
+  {id:"wgs_lowpass", name:"WGS — low-pass / imputation", mode:"coverage", depth:1,
+   hint:"Low-coverage WGS + imputation for GWAS-scale genotyping.", range:"0.5–4×"},
+  {id:"wes", name:"WES — whole exome", mode:"coverage", target:true, depth:100,
+   hint:"Coverage applied to capture target region, not whole genome.", range:"100× (germline), 150–200× (somatic)"},
+  {id:"denovo", name:"De novo genome assembly", mode:"coverage", depth:60,
+   hint:"Short-read assembly; long-read HiFi/ONT can assemble well at 20–30×.", range:"30–60× (short), 20–30× (HiFi)"},
+  {id:"rnaseq_dge", name:"Bulk RNA-seq — differential expression", mode:"reads", depth:20, libKey:"dge",
+   hint:"Gene-level DGE on a well-annotated genome.", range:"20–30 M read pairs / sample"},
+  {id:"rnaseq_iso", name:"Bulk RNA-seq — isoform / novel transcript", mode:"reads", depth:60, libKey:"iso",
+   hint:"Isoform discovery, allele-specific or low-expression transcripts.", range:"50–100 M / sample"},
+  {id:"rnaseq_denovo", name:"De novo transcriptome assembly (no reference)", mode:"reads", depth:40, libKey:"denovo",
+   hint:"Assemble transcripts without a reference genome (Trinity, rnaSPAdes), then annotate/quantify. Common for non-model species.", range:"30–60 M pairs (well-covered) · 60–100 M+ (non-model / deep)"},
+  {id:"scrna", name:"Single-cell RNA-seq (10x 3′/5′)", mode:"cells", depth:25000,
+   hint:"Reads per cell × number of cells. 10x recommends ~20–50k reads/cell.", range:"20,000–50,000 reads / cell"},
+  {id:"snrna", name:"Single-nucleus RNA-seq", mode:"cells", depth:25000,
+   hint:"Similar target to scRNA-seq; nuclei often need slightly deeper.", range:"20,000–50,000 reads / nucleus"},
+  {id:"smallrna", name:"Small RNA / miRNA-seq", mode:"reads", depth:10,
+   hint:"Short single-end reads; miRNA quantification.", range:"5–15 M / sample"},
+  {id:"chip_tf", name:"ChIP-seq — TF / narrow marks", mode:"reads", depth:20,
+   hint:"ENCODE: ≥20 M usable reads for mammalian point-source factors.", range:"20 M / sample (mammal)"},
+  {id:"chip_histone", name:"ChIP-seq — broad histone marks", mode:"reads", depth:45,
+   hint:"Broad marks (H3K27me3, H3K9me3) need more depth.", range:"40–50 M / sample"},
+  {id:"atac", name:"ATAC-seq", mode:"reads", depth:50,
+   hint:"Standard open-chromatin. Omni-ATAC ≈ 50 M PE; footprinting needs ~200 M.", range:"25–50 M / sample"},
+  {id:"cutrun", name:"CUT&RUN / CUT&Tag", mode:"reads", depth:8,
+   hint:"Low background means far fewer reads than ChIP.", range:"3–8 M / sample"},
+  {id:"amplicon", name:"16S / ITS amplicon", mode:"reads", depth:0.05, nicheKey:"amplicon",
+   hint:"Microbial community profiling by marker gene.", range:"30,000–100,000 reads / sample"},
+  {id:"meta_profile", name:"Shotgun metagenomics — profiling", mode:"reads", depth:40, nicheKey:"profile",
+   hint:"Community composition & functional profiling.", range:"20–40 M (2–5 Gb) / sample"},
+  {id:"meta_assembly", name:"Shotgun metagenomics — assembly", mode:"reads", depth:100, nicheKey:"assembly",
+   hint:"MAG recovery / deep assembly of complex communities.", range:"100–200 M (15–30 Gb) / sample"},
+];
+
+// ---------- RNA library-prep presets (million reads/sample) ----------
+const RNALIBS = [
+  {name:"mRNA / poly(A)-selected (coding only)", dge:20, iso:60, denovo:40,
+   note:"Poly-A capture enriches mature mRNA, so reads concentrate on coding exons — fewer needed. Misses most lncRNA, pre-mRNA, histone and other non-polyadenylated transcripts."},
+  {name:"Total RNA / rRNA-depleted (incl. lncRNA, pre-mRNA)", dge:40, iso:100, denovo:60,
+   note:"Ribo-depletion keeps lncRNA, nascent/intronic and non-poly-A transcripts. A large share of reads fall outside coding exons, so ~1.5–2× more depth is needed for equivalent mRNA coverage."},
+  {name:"3′ / QuantSeq (tag-based counting)", dge:5, iso:0, denovo:0,
+   note:"One tag per transcript near the 3′ end — highly efficient for gene-level counts only (no isoform or assembly). ~3–5 M reads/sample suffices."},
+];
+
+// ---------- Organism / transcriptome complexity for RNA-seq (depth multiplier) ----------
+const RNAORG = [
+  {name:"Bacteria / archaea (prokaryote)", mult:0.25, prokaryote:true,
+   note:"No introns and only a few thousand genes — far fewer reads needed. Prokaryotic mRNA is NOT polyadenylated, so use rRNA depletion (total RNA), not poly(A) selection."},
+  {name:"Simple eukaryote (yeast, protist, fungi)", mult:0.5,
+   note:"Compact transcriptome with relatively few genes."},
+  {name:"Invertebrate (fly, worm, insect, mollusc…)", mult:0.8,
+   note:"Moderately complex transcriptome."},
+  {name:"Vertebrate / mammalian (standard)", mult:1.0,
+   note:"Reference baseline for the standard recommendations."},
+  {name:"Plant / large or polyploid genome", mult:1.5,
+   note:"More genes plus paralogs and homoeologs — sequence deeper to resolve closely related copies."},
+  {name:"Non-model / de novo (no reference)", mult:2.0,
+   note:"No reference annotation — extra depth improves de novo transcriptome assembly and recovery of low-expression transcripts."},
+];
+
+// ---------- Niche / environment presets for microbiome work ----------
+// amplicon = million reads/sample (0.03 = 30k); profile/assembly = million reads/sample
+const NICHES = [
+  {name:"Human gut / stool", amplicon:0.03, profile:25, assembly:100,
+   note:"High biomass, moderate diversity. Well-behaved; standard depth is plenty."},
+  {name:"Human oral", amplicon:0.03, profile:25, assembly:100,
+   note:"High biomass, moderate diversity."},
+  {name:"Human skin (low biomass)", amplicon:0.05, profile:60, assembly:150,
+   note:"Low biomass & high contamination risk — sequence deeper and always run blank/negative controls."},
+  {name:"Human vaginal", amplicon:0.015, profile:15, assembly:60,
+   note:"Low diversity (often Lactobacillus-dominated) — fewer reads saturate diversity."},
+  {name:"Human respiratory / lung / sputum", amplicon:0.05, profile:80, assembly:200,
+   note:"Low microbial biomass with high host DNA — consider host depletion; sequence deep."},
+  {name:"Tissue / biopsy / blood (host-dominated)", amplicon:0.05, profile:120, assembly:300,
+   note:"Very high host DNA fraction — host reads dominate, so shotgun must go very deep (or deplete host). 16S with blocking primers is often preferred."},
+  {name:"Soil", amplicon:0.08, profile:60, assembly:250,
+   note:"Extremely high diversity — the most demanding niche; assembly of rare taxa needs very deep sequencing."},
+  {name:"Rhizosphere / plant-associated", amplicon:0.06, profile:50, assembly:180,
+   note:"High diversity; use ITS for fungi. Add PNA/blocking to limit host chloroplast & mitochondria in 16S."},
+  {name:"Freshwater", amplicon:0.05, profile:40, assembly:120,
+   note:"Moderate–high diversity."},
+  {name:"Marine / ocean", amplicon:0.06, profile:60, assembly:150,
+   note:"High diversity with a long tail of rare taxa."},
+  {name:"Wastewater / activated sludge", amplicon:0.06, profile:60, assembly:200,
+   note:"Very high diversity and strain-level complexity."},
+  {name:"Fermented food / built environment", amplicon:0.03, profile:25, assembly:80,
+   note:"Low–moderate diversity; standard depth usually sufficient."},
+  {name:"General / unspecified", amplicon:0.05, profile:40, assembly:100,
+   note:"Balanced default when the environment is unknown."},
+];
+
+// ---------- Populate selects ----------
+const $ = id => document.getElementById(id);
+const analysisSel = $("analysis"), platformSel = $("platform"),
+      chemSel = $("chemistry"), organismSel = $("organism"),
+      nicheSel = $("niche"), libSel = $("lib"), orgClassSel = $("orgClass");
+
+ANALYSES.forEach((a,i)=>analysisSel.add(new Option(a.name,i)));
+Object.keys(PLATFORMS).forEach(k=>platformSel.add(new Option(PLATFORMS[k].label,k)));
+ORGANISMS.forEach((o,i)=>organismSel.add(new Option(o.name,i)));
+NICHES.forEach((n,i)=>nicheSel.add(new Option(n.name,i)));
+RNAORG.forEach((o,i)=>orgClassSel.add(new Option(o.name,i)));
+orgClassSel.value = "3"; // default: vertebrate / mammalian
+
+function fillChem(){
+  const p = PLATFORMS[platformSel.value];
+  chemSel.innerHTML="";
+  p.chem.forEach((c,i)=>chemSel.add(new Option(c.name,i)));
+  // sensible default: PE 2x150 for illumina
+  if(platformSel.value==="illumina") chemSel.value="4";
+  $("chemHint").textContent = p.hint;
+}
+
+function syncOrganism(){
+  const o = ORGANISMS[organismSel.value];
+  $("genomeSize").value = o.size;
+  $("targetSize").value = o.exome;
+}
+
+// ---------- React to analysis choice ----------
+function syncAnalysis(){
+  const a = ANALYSES[analysisSel.value];
+  $("analysisHint").textContent = a.hint;
+  const coverageMode = a.mode==="coverage";
+  const readsMode = a.mode==="reads";
+  const cellsMode = a.mode==="cells";
+
+  // organism/genome only matters for coverage-based analyses
+  $("organismBlock").style.display = coverageMode ? "block" : "none";
+  $("targetBlock").style.display = (coverageMode && a.target) ? "block" : "none";
+  $("cellsBlock").style.display = cellsMode ? "block" : "none";
+  $("nicheBlock").style.display = a.nicheKey ? "block" : "none";
+  $("libBlock").style.display = a.libKey ? "block" : "none";
+  $("orgClassBlock").style.display = a.libKey ? "block" : "none";
+  if(a.libKey) fillLib();
+
+  // depth field label + default
+  if(coverageMode){
+    $("depthLabel").textContent = "Target coverage (×)";
+    $("depthValue").value = a.depth;
+    $("depthHint").textContent = "Recommended: " + a.range;
+  } else if(readsMode){
+    $("depthLabel").textContent = "Reads per sample (millions)";
+    if(a.nicheKey){ applyNiche(); }        // niche sets the recommended depth
+    else if(a.libKey){ applyLib(); }       // library prep sets the recommended depth
+    else { $("depthValue").value = a.depth; $("depthHint").textContent = "Recommended: " + a.range; }
+  } else { // cells
+    $("depthLabel").textContent = "Reads per cell";
+    $("depthValue").value = a.depth;
+    $("depthHint").textContent = "Recommended: " + a.range;
+  }
+  calc();
+}
+
+// Populate library-prep options applicable to the current RNA analysis
+function fillLib(){
+  const a = ANALYSES[analysisSel.value];
+  const prev = libSel.value;
+  libSel.innerHTML = "";
+  RNALIBS.forEach((l,i)=>{ if(l[a.libKey] > 0) libSel.add(new Option(l.name,i)); });
+  // keep previous choice if still valid, else default to first
+  if([...libSel.options].some(o=>o.value===prev)) libSel.value = prev;
+}
+
+// Apply library-prep × organism-complexity recommended depth for RNA-seq analyses
+function applyLib(){
+  const a = ANALYSES[analysisSel.value];
+  if(!a.libKey) return;
+  const l = RNALIBS[libSel.value];
+  const o = RNAORG[orgClassSel.value];
+  let val = l[a.libKey] * o.mult;
+  val = val >= 10 ? Math.round(val) : Math.round(val*10)/10;  // tidy rounding
+  $("depthValue").value = val;
+  $("libHint").textContent = l.note;
+  $("orgClassHint").textContent = o.note
+    + (o.mult!==1 ? "  (×"+o.mult+" vs mammalian baseline)" : "");
+  let rec = "Recommended · " + l.name.split(" (")[0] + " · " + o.name.split(" (")[0]
+    + ": " + val + " M read pairs/sample";
+  // prokaryote + poly(A) is a mismatch — flag it
+  if(o.prokaryote && /poly\(A\)/.test(l.name))
+    rec += " ⚠ poly(A) selection does not work for prokaryotes — switch library prep to rRNA-depleted total RNA.";
+  $("depthHint").textContent = rec;
+}
+
+// Apply niche-specific recommended depth for microbiome analyses
+function applyNiche(){
+  const a = ANALYSES[analysisSel.value];
+  if(!a.nicheKey) return;
+  const n = NICHES[nicheSel.value];
+  const val = n[a.nicheKey];
+  $("depthValue").value = val;
+  $("nicheHint").textContent = n.note;
+  const readable = a.nicheKey==="amplicon"
+    ? Math.round(val*1e6).toLocaleString() + " reads/sample"
+    : val + " M reads/sample (~" + fmt(val*1e6*300/1e9) + " Gb at PE 2×150)";
+  $("depthHint").textContent = "Recommended for " + n.name + ": " + readable;
+}
+
+// ---------- Core calculation ----------
+function calc(){
+  const a = ANALYSES[analysisSel.value];
+  const plat = PLATFORMS[platformSel.value];
+  const chem = plat.chem[chemSel.value];
+  const samples = Math.max(1, +$("samples").value || 1);
+  const depth = +$("depthValue").value || 0;
+
+  let readsPerSample; // in raw reads (SE reads OR PE pairs)
+  let basesPerSample; // total sequenced bases
+  const bpPerRead = chem.perRead * (chem.paired ? 2 : 1);
+
+  if(a.mode==="coverage"){
+    const genomeMb = +$("genomeSize").value || 0;
+    const targetMb = a.target ? (+$("targetSize").value || 0) : genomeMb;
+    const effBp = targetMb * 1e6;
+    basesPerSample = effBp * depth;                 // size × coverage
+    readsPerSample = basesPerSample / bpPerRead;    // pairs (Illumina) or reads (long)
+  } else if(a.mode==="cells"){
+    const cells = +$("cells").value || 0;
+    readsPerSample = depth * cells;                 // reads/cell × cells
+    basesPerSample = readsPerSample * bpPerRead;
+  } else { // reads (per sample, given in millions)
+    readsPerSample = depth * 1e6;
+    basesPerSample = readsPerSample * bpPerRead;
+  }
+
+  const mReadsSample = readsPerSample/1e6;
+  const mReadsTotal  = mReadsSample * samples;
+  const gbSample = basesPerSample/1e9;
+  const gbTotal  = gbSample * samples;
+
+  // ---------- Display ----------
+  const longRead = plat.longRead;
+  $("modeBadge").textContent = a.mode==="coverage" ? "coverage-driven"
+                              : a.mode==="cells" ? "per-cell" : "read-count target";
+
+  if(longRead){
+    $("mainNum").textContent = fmt(gbTotal) + " Gb";
+    $("mainSub").textContent = "total bases for the project"
+      + (samples>1 ? " ("+fmt(gbSample)+" Gb × "+samples+" samples)" : "")
+      + " · ≈ "+fmt(mReadsTotal)+" M long reads at this mean length";
+  } else {
+    $("mainNum").textContent = fmt(mReadsTotal) + " M reads";
+    $("mainSub").textContent = "total read " + (chem.paired?"pairs":"reads") + " for the project"
+      + (samples>1 ? " ("+fmt(mReadsSample)+" M × "+samples+" samples)" : "");
+  }
+
+  $("mReadsSample").textContent = fmt(mReadsSample);
+  $("mReadsTotal").textContent  = fmt(mReadsTotal);
+  $("gbSample").textContent = fmt(gbSample);
+  $("gbTotal").textContent  = fmt(gbTotal);
+
+  // ---------- Notes ----------
+  let n = "<b>Analysis:</b> "+a.name+". "+a.hint+"<br>";
+  if(a.mode==="coverage"){
+    const genomeMb = +$("genomeSize").value || 0;
+    const targetMb = a.target ? (+$("targetSize").value||0) : genomeMb;
+    n += "<b>Formula:</b> reads = (target size × coverage) ÷ bp per read = ("
+       + fmt(targetMb)+" Mb × "+depth+"×) ÷ "+bpPerRead+" bp"
+       + (a.target ? " &nbsp;<i>(applied to capture target, not whole genome)</i>" : "") + ".<br>";
+  } else if(a.mode==="cells"){
+    n += "<b>Formula:</b> reads = reads/cell × cells = "+fmt(depth)+" × "+fmt(+$("cells").value)+".<br>";
+  } else {
+    n += "<b>Formula:</b> fixed read-count target of "+fmt(depth)+" M "+(chem.paired?"pairs":"reads")+" per sample.<br>";
+  }
+  n += "<b>Chemistry:</b> "+plat.label+", "+chem.name+" ("+bpPerRead+" bp sequenced per "+(chem.paired?"pair":"read")+"). ";
+  n += "<b>Samples:</b> "+samples+".";
+  if(longRead) n += "<br><span style='color:var(--warn)'>Long-read note:</span> plan by Gb of output; the read count shown assumes your selected mean read length.";
+  $("notes").innerHTML = n;
+}
+
+function fmt(x){
+  if(!isFinite(x)) return "—";
+  if(x===0) return "0";
+  if(x>=1000) return x.toLocaleString(undefined,{maximumFractionDigits:0});
+  if(x>=100)  return x.toFixed(0);
+  if(x>=10)   return x.toFixed(1);
+  if(x>=1)    return x.toFixed(2);
+  return x.toFixed(3);
+}
+
+// ---------- Wire up ----------
+["analysis"].forEach(id=>$(id).addEventListener("change", syncAnalysis));
+platformSel.addEventListener("change", ()=>{fillChem(); calc();});
+chemSel.addEventListener("change", calc);
+organismSel.addEventListener("change", ()=>{syncOrganism(); calc();});
+nicheSel.addEventListener("change", ()=>{applyNiche(); calc();});
+libSel.addEventListener("change", ()=>{applyLib(); calc();});
+orgClassSel.addEventListener("change", ()=>{applyLib(); calc();});
+["genomeSize","targetSize","depthValue","cells","samples"].forEach(id=>$(id).addEventListener("input", calc));
+
+// init
+fillChem();
+syncOrganism();
+syncAnalysis();
+</script>
+</body>
+</html>
